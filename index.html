@@ -1032,7 +1032,8 @@ A.genFix=d=>{const e=S.events[d.id];if(e.format==='pools'&&AUTO_SPORTS.includes(
     const M=fmt==='knockout'?buildKO(d.id,teams,o):buildRR(d.id,teams,o);assignTimes(M,o);
     toast('กำลังจัดสาย…');
     return run(async()=>{for(const m of ms)await api.del('matches',m.id);for(const [id,m] of Object.entries(M))await api.set('matches',id,m);
-      await api.set('events',d.id,{...e,format:fmt,teams,venue:o.venue||e.venue||'',result:{g:[],s:[],b:[]}})},`จัดสายแล้ว ${Object.values(M).filter(m=>m.status!=='bye').length} แมตช์`)}})};
+      const repEv=e.format==='pools'||e.poolMode;const keepReps=repEv&&fmt==='league'?{format:'pools',poolMode:'rr',repsNeed:Math.min(2,teams.length),autoReps:[],reps:[],repsManual:false,slots:{}}:repEv&&fmt==='knockout'?{format:'pools',poolMode:'knock',repsNeed:Math.min(2,teams.length),autoReps:[],reps:[],repsManual:false,slots:{}}:{format:fmt};
+      await api.set('events',d.id,{...e,...keepReps,teams,venue:o.venue||e.venue||'',result:{g:[],s:[],b:[]}})},`จัดสายแล้ว ${Object.values(M).filter(m=>m.status!=='bye').length} แมตช์`)}})};
 
 A.genPools=d=>{const e=S.events[d.id];const ms=matchesOf(d.id);const sl=e.slots||{};
   const sel=k=>`<label class="fl"><span>${k}</span><select class="f" name="${k}">${schoolOpts(sl[k]||'','– (ไม่มีทีม)')}</select></label>`;
