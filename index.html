@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
+<meta name="app-version" content="2026-12-05a">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -214,7 +215,16 @@ table.t td.n,table.t th.n{text-align:center}
 .chks{display:flex;flex-wrap:wrap;gap:6px 14px}
 .chks label{display:flex;gap:6px;align-items:center;font-size:14px}
 input[type=checkbox]{accent-color:var(--pri);width:16px;height:16px}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:grid;gap:8px}
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));z-index:55;display:inline-flex;align-items:center;gap:8px;padding:12px 18px 12px 15px;border-radius:99px;border:0;background:var(--pri);color:var(--on-pri);font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 8px 22px rgba(30,20,110,.35),0 0 0 3px var(--bg)}
+.fab:hover{background:var(--pri-h)}
+.fab:focus-visible{outline:3px solid var(--pri-ink);outline-offset:3px}
+.fab svg{width:20px;height:20px;flex:none}
+.fab.busy svg{animation:spin .8s linear infinite}
+.fab small{font-weight:500;font-size:12px;opacity:.85}
+@keyframes spin{to{transform:rotate(360deg)}}
+main{padding-bottom:84px}
+@media print{.fab{display:none}}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:60;display:grid;gap:8px}
 .toast{background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;font-weight:500;box-shadow:0 8px 20px rgba(0,0,0,.25)}
 .toast.err{background:#b42318;color:#fff}
 .muted{color:var(--muted)}
@@ -265,6 +275,7 @@ input[type=checkbox]{accent-color:var(--pri);width:16px;height:16px}
 <main id="main"><div class="empty"><div class="e">⏳</div>กำลังโหลดข้อมูล…</div></main>
 <div id="modal"></div>
 <div id="toast"></div>
+<button class="fab" id="fab" data-act="refresh" title="อัปเดตข้อมูลการแข่งขันล่าสุด" aria-label="อัปเดตข้อมูลการแข่งขัน"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>อัปเดต<br><small id="fabTime"></small></span></button>
 <script>
 'use strict';
 /* ================= ค่าคงที่ ================= */
@@ -945,7 +956,13 @@ const USER_ERR={'username taken':'ชื่อผู้ใช้นี้มี�
 const uErr=e=>USER_ERR[e?.message]||e?.message||'ไม่สำเร็จ';
 
 /* ================= การกระทำ ================= */
-const A={};A.readNews=(d,el)=>{el?.classList.remove("unread");markRead([d.id])};
+const A={};
+A.refresh=async(d,el)=>{const b=$('#fab');if(b.classList.contains('busy'))return;b.classList.add('busy');
+  try{
+    try{const r=await fetch('./?v='+Date.now(),{cache:'no-store'});if(r.ok){const t=await r.text();const m=t.match(/<meta name="app-version" content="([^"]+)">/);if(m&&m[1]!==APP_VER){toast('มีเวอร์ชันใหม่ กำลังโหลด…');setTimeout(()=>location.reload(),400);return}}}catch(e){}
+    if(DEMO){toast('โหมดทดลอง ไม่มีข้อมูลใหม่');return}
+    await loadAll();if(PROFILE?.role==='admin')loadProfiles(true);toast('อัปเดตข้อมูลล่าสุดแล้ว')
+  }catch(e){toast('อัปเดตไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต',true)}finally{setTimeout(()=>b.classList.remove('busy'),300)}};A.readNews=(d,el)=>{el?.classList.remove("unread");markRead([d.id])};
 A.printCerts=printCertsFn;
 A.viewImg=d=>{const c=fileCache[d.fid];if(!c?.url)return;openModal('รูปภาพ',`<img src="${c.url}" style="width:100%;border-radius:10px">`,{wide:true})};
 A.openFile=async d=>{try{toast('กำลังเตรียมไฟล์…');const nf=Object.values(S.news).flatMap(n=>n.files||[]).find(x=>x.fid===d.fid)||{fid:d.fid,type:d.type};const c=await loadFile(nf);
@@ -1441,12 +1458,14 @@ function startDemo(){
 }
 
 /* ================= เริ่มต้น ================= */
+const APP_VER=document.querySelector('meta[name=app-version]')?.content||'';let lastSync=null;
+function showSync(){lastSync=new Date();const t=$('#fabTime');if(t)t.textContent=lastSync.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.'}
 async function loadAll(){
   const out={config:null};COLS.forEach(c=>out[c]={});let from=0;const step=1000;
   for(;;){const {data,error}=await SB.from('docs').select('col,id,data').order('col').order('id').range(from,from+step-1);if(error)throw error;
     for(const r of data){if(r.col==='config'){if(r.id==='main')out.config=r.data}else if(out[r.col])out[r.col][r.id]=r.data}
     if(data.length<step)break;from+=step}
-  S.config=out.config;COLS.forEach(c=>S[c]=out[c]);loaded=true;stale=false;sched();
+  S.config=out.config;COLS.forEach(c=>S[c]=out[c]);loaded=true;stale=false;sched();showSync();
 }
 async function applySession(session){
   UID=session?.user?.id||null;PROFILE=null;ADMIN=false;PROFILES=[];
