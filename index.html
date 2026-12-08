@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
-<meta name="app-version" content="2026-12-08a">
+<meta name="app-version" content="2026-12-08b">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -796,14 +796,21 @@ function staffRow(e,sid,stf,closed){
 
 /* ---------- เกียรติบัตร ---------- */
 const AWARD={win:['รางวัลชนะเลิศ','b-done'],join:['เข้าร่วมการแข่งขัน','b-sch'],pending:['รอผลการแข่งขัน','b-bye']};
+function awardOf(e,sid){
+  if(!e)return 'pending';const reps=new Set(e.format==='pools'?(e.reps||[]):[...(e.result?.g||[])]);
+  if(reps.has(sid))return 'win';
+  if(evStatus(e)==='done')return 'join';
+  const out=matchesOf(e.id).some(m=>m.status==='done'&&m.winner&&m.a&&m.b&&m.stage!=='league'&&(m.winner===m.a?m.b:m.a)===sid);
+  return out?'join':'pending';
+}
+const itAward=it=>{if(it.kind==='ref')return 'ref';const a=awardOf(S.events[it.ev],it.sid);return a==='pending'?(it.award||'join'):a};
 function certRows(){
   const rows=[];const ppl=list('athletes');
   for(const e of eventsList()){
     const reg=new Set(ppl.filter(a=>a.eventId===e.id).map(a=>a.schoolId));
     const sids=[...new Set([...(e.teams||[]),...reg])].filter(id=>S.schools[id]);if(!sids.length)continue;
-    const done=evStatus(e)==='done';const reps=new Set(e.format==='pools'?(e.reps||[]):[...(e.result?.g||[])]);
     for(const sid of sids){const ps=ppl.filter(a=>a.eventId===e.id&&a.schoolId===sid);
-      rows.push({e,sid,award:!done?'pending':reps.has(sid)?'win':'join',ps,nAth:ps.filter(a=>!isStaff(a)).length,nStf:ps.filter(isStaff).length})}
+      rows.push({e,sid,award:awardOf(e,sid),ps,nAth:ps.filter(a=>!isStaff(a)).length,nStf:ps.filter(isStaff).length})}
   }
   return rows;
 }
@@ -833,8 +840,9 @@ const KIND={ath:'นักกีฬา',coach:'ผู้ฝึกสอน',assi
 function certLine(it){
   const evt=it.ev?evTitle(S.events[it.ev]):'';
   if(it.kind==='ref')return `ได้ปฏิบัติหน้าที่กรรมการตัดสินกีฬา${it.sp||''}`;
-  if(it.kind==='coach'||it.kind==='assistant'){const r=KIND[it.kind];return it.award==='win'?`${r}กีฬา${evt} ทีมรางวัลชนะเลิศ`:`${r}กีฬา${evt}`}
-  return it.award==='win'?`ได้รับรางวัลชนะเลิศ การแข่งขันกีฬา${evt}`:`ได้เข้าร่วมการแข่งขันกีฬา${evt}`;
+  const aw=itAward(it);
+  if(it.kind==='coach'||it.kind==='assistant'){const r=KIND[it.kind];return aw==='win'?`${r}กีฬา${evt} ทีมรางวัลชนะเลิศ`:`${r}กีฬา${evt}`}
+  return aw==='win'?`ได้รับรางวัลชนะเลิศ การแข่งขันกีฬา${evt}`:`ได้เข้าร่วมการแข่งขันกีฬา${evt}`;
 }
 function certItemsFrom(rows,refs){
   const items=[];const order={coach:1,assistant:2};
@@ -854,7 +862,7 @@ function certResultsHtml(){
   if(res===null)return `<p class="muted" style="margin:8px 0 0">พิมพ์ชื่อ–นามสกุลอย่างน้อย 2 ตัวอักษร หรือเลือกโรงเรียน</p>`;
   if(!res.length)return `<p class="muted" style="margin:8px 0 0">ไม่พบรายชื่อ — ลองพิมพ์เฉพาะชื่อ ไม่ต้องใส่คำนำหน้า</p>`;
   return res.map(i=>`<div class="crow"><div class="tt"><b>${esc(i.name)}</b><small>${i.kind==='ref'?'กรรมการตัดสิน':esc(KIND[i.kind])+' · โรงเรียน'+esc(sfull(i.sid))}<br>${esc(certLine(i))}</small></div>
-    <span class="cno">${esc(certNoTxt(i))}</span>${i.award==='win'?'<span class="badge b-done">🏆 ชนะเลิศ</span>':''}
+    <span class="cno">${esc(certNoTxt(i))}</span>${itAward(i)==='win'?'<span class="badge b-done">🏆 ชนะเลิศ</span>':''}
     <button class="btn sm pri" data-act="certPrintOne" data-key="${esc(i.key)}">🖨️ พิมพ์</button><button class="btn sm" data-act="certImg" data-key="${esc(i.key)}">🖼️ บันทึกรูป</button></div>`).join('');
 }
 function certLookupCard(){
@@ -892,7 +900,7 @@ function pCertsMgmt(){
   const rf=refFiltered();const nRef=refRows().reduce((a,x)=>a+x.names.length,0);
   const printable=(ui.cAward==='ref'?0:r.filter(x=>x.award!=='pending').reduce((a,x)=>a+x.ps.length,0))+rf.reduce((a,x)=>a+x.names.length,0);
   const by={};r.forEach(x=>(by[x.e.sport]??=[]).push(x));
-  return `<div class="row" style="margin-top:18px"><div><h3 style="margin:0">🎖️ พิมพ์เกียรติบัตรตามรายการ</h3><p class="sub" style="margin:2px 0 0">ตัวแทนสหวิทยาเขต = รางวัลชนะเลิศ · ทีมอื่นในรายการ = เข้าร่วมการแข่งขัน · ออกให้นักกีฬา ผู้ฝึกสอน และผู้ช่วยผู้ฝึกสอนตามทะเบียน</p></div><span class="sp"></span>
+  return `<div class="row" style="margin-top:18px"><div><h3 style="margin:0">🎖️ พิมพ์เกียรติบัตรตามรายการ</h3><p class="sub" style="margin:2px 0 0">ทีมที่เป็นตัวแทนสหวิทยาเขตไปแข่งปาริชาติเกมส์ = รางวัลชนะเลิศ · ทีมที่ไม่ได้เป็นตัวแทน = เข้าร่วมการแข่งขัน · ออกให้นักกีฬา ผู้ฝึกสอน และผู้ช่วยผู้ฝึกสอนตามทะเบียน</p></div><span class="sp"></span>
   <button class="btn pri" data-act="printCerts" ${printable?'':'disabled'}>🖨️ พิมพ์ตามตัวกรอง (${printable} ใบ)</button></div>
   <div class="stats" style="margin-bottom:14px"><div class="stat"><b style="color:var(--gold)">${cnt('win')}</b><span>ใบ · รางวัลชนะเลิศ</span></div><div class="stat"><b>${cnt('join')}</b><span>ใบ · เข้าร่วมการแข่งขัน</span></div><div class="stat"><b>${all.filter(x=>x.award==='pending').length}</b><span>ทีมที่รอผลการแข่งขัน</span></div>${isAdmin()?`<div class="stat"><b>${nRef}</b><span>ใบ · กรรมการตัดสิน</span></div>`:''}</div>
   <div class="row" style="margin-bottom:6px">${isCoord()?`<span class="chip" style="background:var(--pri-soft);color:var(--pri-ink);border:none">${esc(sfull(mySchool()))}</span>`:`<select class="f" data-ui="cSchool">${opt('all','ทุกโรงเรียน',!ui.cSchool||ui.cSchool==='all')}${schoolsList().map(x=>opt(x.id,x.name,ui.cSchool===x.id)).join('')}</select>`}
@@ -1073,8 +1081,8 @@ A.certImg=async d=>{const it=certByKey(d.key);if(!it)return;toast('กำลั�
   try{const b=await certToBlob(it);dlSave({filename:`เกียรติบัตร ${it.name}${it.no?' เลขที่ '+it.no:''}.jpg`.replace(/[\\/:*?"<>|]/g,' '),data:b})}catch(e){toast(e.message||'สร้างรูปไม่สำเร็จ',true)}};
 A.certPub=()=>{const c=CERT();if(!c)return;run(()=>api.set('certs','list',{...c,pub:c.pub===false}),c.pub===false?'เปิดให้ผู้ชมค้นหาแล้ว':'ปิดการค้นหาของผู้ชมแล้ว')};
 A.certList=()=>{const c=CERT();if(!c)return;const its=[...c.items].sort((a,b)=>a.no-b.no);
-  openModal('ทะเบียนเลขที่เกียรติบัตร',`<div style="max-height:60vh;overflow:auto"><table class="t"><thead><tr><th>เลขที่</th><th>ชื่อ</th><th>ประเภท</th><th>รายการ / โรงเรียน</th></tr></thead><tbody>${its.map(i=>`<tr><td style="white-space:nowrap">${esc(thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'))}</td><td>${esc(i.name)}</td><td>${esc(KIND[i.kind])}${i.award==='win'?' 🏆':''}</td><td>${i.kind==='ref'?esc(i.sp||''):esc(evTitle(S.events[i.ev]))+'<br><small class="muted">'+esc(sfull(i.sid))+'</small>'}</td></tr>`).join('')}</tbody></table></div>`,
-  {saveText:'ดาวน์โหลด CSV',onSave:()=>{const rows=[['เลขที่','ชื่อ','ประเภท','รางวัล','รายการ','โรงเรียน']].concat(its.map(i=>[thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'),i.name,KIND[i.kind],i.kind==='ref'?'กรรมการ':i.award==='win'?'ชนะเลิศ':'เข้าร่วม',i.kind==='ref'?(i.sp||''):evTitle(S.events[i.ev]),i.sid?sfull(i.sid):'']));
+  openModal('ทะเบียนเลขที่เกียรติบัตร',`<div style="max-height:60vh;overflow:auto"><table class="t"><thead><tr><th>เลขที่</th><th>ชื่อ</th><th>ประเภท</th><th>รายการ / โรงเรียน</th></tr></thead><tbody>${its.map(i=>`<tr><td style="white-space:nowrap">${esc(thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'))}</td><td>${esc(i.name)}</td><td>${esc(KIND[i.kind])}${itAward(i)==='win'?' 🏆':''}</td><td>${i.kind==='ref'?esc(i.sp||''):esc(evTitle(S.events[i.ev]))+'<br><small class="muted">'+esc(sfull(i.sid))+'</small>'}</td></tr>`).join('')}</tbody></table></div>`,
+  {saveText:'ดาวน์โหลด CSV',onSave:()=>{const rows=[['เลขที่','ชื่อ','ประเภท','รางวัล','รายการ','โรงเรียน']].concat(its.map(i=>[thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'),i.name,KIND[i.kind],i.kind==='ref'?'กรรมการ':itAward(i)==='win'?'ชนะเลิศ':'เข้าร่วม',i.kind==='ref'?(i.sp||''):evTitle(S.events[i.ev]),i.sid?sfull(i.sid):'']));
     dlSave({filename:'ทะเบียนเลขที่เกียรติบัตร.csv',data:new Blob(['\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})});return false}})};
 A.issueCerts=()=>{const c=CERT();const pend=certRows().filter(x=>x.award==='pending').length;
   openModal('ออกเลขที่เกียรติบัตร',`${pend?`<div class="banner">⚠️ ยังมี ${pend} ทีมที่รอผลการแข่งขัน ทีมเหล่านี้จะยังไม่ได้รับเลขที่ (กดปุ่มนี้อีกครั้งหลังบันทึกผลครบ เลขที่เดิมจะไม่เปลี่ยน)</div>`:''}
