@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
-<meta name="app-version" content="2026-12-08b">
+<meta name="app-version" content="2026-12-09a">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1238,6 +1238,7 @@ A.editResult=d=>{const m=S.matches[d.id];if(!m)return;const ev=S.events[m.eventI
 async function saveMatch(mid,fd){
   const m=S.matches[mid];const ev=S.events[m.eventId];const ko=ev?.format==='knockout'||(ev?.format==='pools'&&m.stage!=='league');const pools=ev?.format==='pools';
   const nm={...m,a:fd.get('a')||null,b:fd.get('b')||null,sa:num(fd.get('sa')),sb:num(fd.get('sb')),status:fd.get('status'),date:fd.get('date')||'',time:fd.get('time')||'',venue:(fd.get('venue')||'').trim(),note:(fd.get('note')||'').trim(),refs:fd.getAll('ref').map(x=>x.trim()).filter(Boolean)};
+  if(nm.status==='scheduled'&&nm.sa!=null&&nm.sb!=null&&nm.a&&nm.b)nm.status='done';
   if(nm.a&&nm.a===nm.b){toast('เลือกทีมซ้ำกัน',true);return false}
   if(nm.status==='done'){
     if(nm.sa==null||nm.sb==null){toast('กรอกคะแนนให้ครบก่อนจบการแข่งขัน',true);return false}
