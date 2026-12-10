@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
-<meta name="app-version" content="2026-12-09b">
+<meta name="app-version" content="2026-12-10a">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -453,7 +453,7 @@ function buildRR(evId,teams,o){
   return M;
 }
 const POOLS={A:['A1','A2','A3','A4'],B:['B1','B2','B3','B4']};
-function buildPools(evId,slots,venue){
+function buildPools(evId,slots,venue,xplay){
   const teams=[...POOLS.A,...POOLS.B].map(k=>slots[k]).filter(Boolean);const M={};
   if(teams.length<=2)return {M,mode:teams.length?'auto':'none',need:teams.length,autoReps:teams,teams};
   if(teams.length===3){const R=buildRR(evId,teams,{venue});Object.values(R).forEach(m=>{m.round='พบกันหมด '+m.round});return {M:R,mode:'rr',need:2,autoReps:[],teams}}
@@ -469,6 +469,15 @@ function buildPools(evId,slots,venue){
         M[id]=m});
     }else{const h=h1.length?h1:h2;fin.a=slots[h[0]];fin.b=slots[h[1]];fin.la=h[0];fin.lb=h[1];fin.rIdx=0}
     M[fid]=fin;
+  }
+  if(xplay){
+    const fins={};Object.entries(M).forEach(([id,m])=>{if(m.stage==='pfinal')fins[m.pool]=id});
+    const single=p=>{const k=POOLS[p].filter(k=>slots[k]);return k.length===1?slots[k[0]]:null};
+    const xf=newId(),x3=newId();
+    M[xf]={...baseMatch(evId,venue),round:'ชิงที่ 1 (ชนะเลิศสาย A พบ ชนะเลิศสาย B)',la:'ชนะเลิศสาย A',lb:'ชนะเลิศสาย B',rIdx:3,pos:0,stage:'xfinal',pool:'',next:null,loserNext:null};
+    ['A','B'].forEach((p,i)=>{const slot=i?'b':'a';if(fins[p])M[fins[p]].next={id:xf,slot};else if(single(p))M[xf][slot]=single(p)});
+    if(fins.A&&fins.B){M[x3]={...baseMatch(evId,venue),round:'ชิงที่ 3 (แพ้ชิงชนะเลิศสาย A พบ แพ้ชิงชนะเลิศสาย B)',la:'แพ้ชิงสาย A',lb:'แพ้ชิงสาย B',rIdx:3,pos:1,stage:'xthird',pool:'',next:null,loserNext:null};
+      M[fins.A].loserNext={id:x3,slot:'a'};M[fins.B].loserNext={id:x3,slot:'b'}}
   }
   return {M,mode:'ko',need,autoReps,teams};
 }
@@ -618,12 +627,17 @@ function poolsBody(id,e,ms,adm){
     h+=`<div class="grid g2 mt">${['A','B'].map(p=>{const pm=ms.filter(m=>m.pool===p);if(!pm.length){const only=POOLS[p].map(k=>sl[k]).filter(Boolean);return only.length?`<div class="card"><h3>สาย ${p}</h3><p style="margin:0">${schip(only[0],true)} เป็นทีมเดียวในสาย ได้เป็นตัวแทนโดยอัตโนมัติ</p></div>`:''}
       const semis=pm.filter(m=>m.stage==='psemi').sort((a,b)=>a.pos-b.pos),fin=pm.find(m=>m.stage==='pfinal');
       return `<div class="card"><h3>สาย ${p}</h3><div class="bracket">${semis.length?`<div class="bcol"><h5>รอบแรก</h5>${semis.map(bm).join('')}</div>`:''}${fin?`<div class="bcol"><h5>ชิงชนะเลิศสาย ${p}</h5>${bm(fin)}</div>`:''}</div></div>`}).join('')}</div>`;
+    const xf=ms.find(m=>m.stage==='xfinal'),x3=ms.find(m=>m.stage==='xthird');
+    if(xf||x3){const lo=m=>m&&m.status==='done'&&m.winner?(m.winner===m.a?m.b:m.a):null;
+      const pl=[[1,xf?.status==='done'?xf.winner:null],[2,lo(xf)],[3,x3?.status==='done'?x3.winner:null],[4,lo(x3)]].filter(x=>x[1]);
+      h+=`<div class="card mt"><h3>🏅 ชิงที่ 1 และชิงที่ 3</h3>${[xf,x3].filter(Boolean).map(m=>matchRow(m,false)).join('')}
+      ${pl.length?`<div style="margin-top:12px;display:grid;gap:6px">${pl.map(([n,id])=>`<div class="row" style="gap:10px"><span class="badge ${n===1?'b-done':'b-sch'}" style="min-width:64px;justify-content:center">ที่ ${n}</span>${schip(id,true)}</div>`).join('')}</div>`:''}</div>`}
   }else if(mode==='knock'){
     const bm=m=>`<div class="bm ${adm&&m.status!=='bye'?'clickable':''}" ${adm&&m.status!=='bye'?`data-act="editResult" data-id="${m.id}"`:''}><div class="t ${m.winner&&m.winner===m.a?'w':''}">${schip(m.a)}<b>${m.status==='done'||m.status==='live'?esc(m.sa??''):''}</b></div><div class="t ${m.winner&&m.winner===m.b?'w':''}">${m.status==='bye'?'<span class="tbd">– ชนะบาย</span>':schip(m.b)}<b>${m.status==='done'||m.status==='live'?esc(m.sb??''):''}</b></div>${m.status!=='bye'?`<div class="meta">${m.status==='live'?'<span class="badge b-live">สด</span> ':''}${esc(m.date?fmtDate(m.date)+' '+(m.time||''):'ยังไม่กำหนดวันเวลา')}${m.venue?' · '+esc(m.venue):''}</div>`:''}</div>`;
     const R=Math.max(...ms.map(m=>m.rIdx||0))+1;const cols=[];for(let r=0;r<R;r++){const arr=ms.filter(m=>m.rIdx===r).sort((a,b)=>a.pos-b.pos);if(arr.length)cols.push([arr[0].round,arr])}
     h=`<div class="card"><h3>🏆 สายการแข่งขัน · แพ้คัดออก (${(e.teams||[]).length} ทีม)</h3><p class="muted" style="margin:0 0 10px;font-size:13px">ชนะเลิศและรองชนะเลิศเป็นตัวแทนสหวิทยาเขต</p><div class="bracket">${cols.map(([n,arr])=>`<div class="bcol"><h5>${esc(n)}</h5>${arr.map(bm).join('')}</div>`).join('')}</div></div>`;
   }else h+=`<div class="card mt">${emptyBox('🧩','ยังไม่มีทีมในรายการนี้',adm?`<button class="btn pri" data-act="genFix" data-id="${id}">จัดสายการแข่งขัน</button>`:'')}</div>`;
-  if(adm&&AUTO_SPORTS.includes(e.sport))h+=`<div class="row mt" style="justify-content:flex-end"><button class="btn sm" data-act="genGrp" data-id="${id}">🧩 จัดแบบ 2 สาย พบกันหมด + รอบไขว้</button></div>`;
+  if(adm&&AUTO_SPORTS.includes(e.sport))h+=`<div class="row mt" style="justify-content:flex-end;gap:8px"><button class="btn sm" data-act="genPools" data-id="${id}">🧩 จัดสาย A/B (ชิงที่ 1 / ที่ 3)</button><button class="btn sm" data-act="genGrp" data-id="${id}">🧩 จัดแบบ 2 สาย พบกันหมด + รอบไขว้</button></div>`;
   const need=e.repsNeed||0;
   if(need)h=`<div class="card" style="margin-bottom:16px"><h3>🎖️ ตัวแทนสหวิทยาเขต <span class="cnt ${(e.reps||[]).length>=need?'full':''}">${(e.reps||[]).length}/${need}</span>${e.repsManual?'<span class="badge b-sch">กำหนดเอง</span>':''}</h3>${(e.reps||[]).length?repsChips(e,true):'<p class="muted" style="margin:0">รอผลการแข่งขัน</p>'}<p class="muted" style="margin:10px 0 0;font-size:12.5px">เข้าร่วมการแข่งขันปาริชาติเกมส์ต่อไป</p></div>`+h;
   return h;
@@ -756,7 +770,7 @@ function pEvent(id){
   }
   const res=e.result?.g?.length?`<div class="card" style="margin-bottom:16px"><h3>🏅 ผลการแข่งขัน</h3>${podium(ev)}</div>`:'';
   return `<p style="margin:0 0 8px"><a href="#events">← รายการแข่งขัน</a></p>
-  <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:240px"><h2 class="pt">${icon(e.sport)} ${esc(evTitle(ev))}</h2><p class="sub">${esc(e.format==='pools'?({auto:'ตัวแทนอัตโนมัติ (ไม่มีการแข่งขัน)',rr:'พบกันหมด · ที่ 1–2 เป็นตัวแทน',ko:'แบ่งสาย A/B · ชนะเลิศสายเป็นตัวแทน',knock:'แพ้คัดออก · ชนะเลิศ–รองชนะเลิศเป็นตัวแทน',grp:'2 สาย พบกันหมด · ที่ 1–2 ไขว้ · ผู้ชนะเป็นตัวแทน',none:'ยังไม่มีทีม'}[e.poolMode]||FORMATS.pools):(FORMATS[e.format]||''))} · ${e.kind==='team'?'ประเภททีม':'ประเภทบุคคล'} · ส่งได้ไม่เกิน ${esc(e.max||'-')} คน/โรงเรียน${e.venue?' · 📍 '+esc(e.venue):''} · <span class="badge ${st[1]}">${st[0]}</span>${e.note?'<br>📝 '+esc(e.note):''}</p></div>
+  <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:240px"><h2 class="pt">${icon(e.sport)} ${esc(evTitle(ev))}</h2><p class="sub">${esc(e.format==='pools'?({auto:'ตัวแทนอัตโนมัติ (ไม่มีการแข่งขัน)',rr:'พบกันหมด · ที่ 1–2 เป็นตัวแทน',ko:e.xplay?'แบ่งสาย A/B · ผู้ชนะสายชิงที่ 1 · ผู้แพ้ชิงที่ 3 · ชนะเลิศสายเป็นตัวแทน':'แบ่งสาย A/B · ชนะเลิศสายเป็นตัวแทน',knock:'แพ้คัดออก · ชนะเลิศ–รองชนะเลิศเป็นตัวแทน',grp:'2 สาย พบกันหมด · ที่ 1–2 ไขว้ · ผู้ชนะเป็นตัวแทน',none:'ยังไม่มีทีม'}[e.poolMode]||FORMATS.pools):(FORMATS[e.format]||''))} · ${e.kind==='team'?'ประเภททีม':'ประเภทบุคคล'} · ส่งได้ไม่เกิน ${esc(e.max||'-')} คน/โรงเรียน${e.venue?' · 📍 '+esc(e.venue):''} · <span class="badge ${st[1]}">${st[0]}</span>${e.note?'<br>📝 '+esc(e.note):''}</p></div>
   ${adm?`<div class="row"><button class="btn sm" data-act="editEvent" data-id="${id}">แก้ไขรายการ</button>${e.format!=='ranking'?`<button class="btn sm" data-act="genFix" data-id="${id}">${ms.length||(e.teams||[]).length?'จัดสายใหม่':'จัดสายการแข่งขัน'}</button>`:''}${e.format==='pools'?`<button class="btn sm pri" data-act="setReps" data-id="${id}">กำหนดตัวแทนเอง</button>`:`${e.format!=='knockout'||!ms.length?`<button class="btn sm" data-act="newMatch" data-ev="${id}">+ แมตช์</button>`:''}<button class="btn sm pri" data-act="setResult" data-id="${id}">บันทึกอันดับ 1–3</button>`}</div>`:''}</div>
   ${res}${body}${!body&&e.format==='ranking'&&!res?`<div class="card">${emptyBox('🏃','ยังไม่ได้บันทึกผล',adm?`<button class="btn pri" data-act="setResult" data-id="${id}">บันทึกอันดับ 1–3</button>`:'')}</div>`:''}${athHtml}`;
 }
@@ -1219,12 +1233,13 @@ A.genPools=d=>{const e=S.events[d.id];const ms=matchesOf(d.id);const sl=e.slots|
   openModal('จัดสาย A/B · '+evTitle(e),`${ms.length?'<div class="banner">⚠️ การจัดสายใหม่จะลบแมตช์และผลเดิมของรายการนี้</div>':''}
   <div class="fr"><div class="card" style="padding:12px;display:grid;gap:8px"><b style="color:var(--pri-ink)">สาย A</b>${POOLS.A.map(sel).join('')}</div><div class="card" style="padding:12px;display:grid;gap:8px"><b style="color:var(--pri-ink)">สาย B</b>${POOLS.B.map(sel).join('')}</div></div>
   <label class="fl"><span>สนาม</span><input class="f" name="venue" list="dlVp" value="${esc(e.venue||'')}"><datalist id="dlVp">${venues().map(v=>`<option value="${esc(v)}">`).join('')}</datalist></label>
+  <label class="chks"><label><input type="checkbox" name="xplay" ${e.xplay?'checked':''}> ผู้ชนะแต่ละสายมาชิงที่ 1 · ผู้แพ้รอบชิงของแต่ละสายมาชิงที่ 3</label></label>
   <small class="muted">นัดแรก A1–A2, A3–A4, B1–B2, B3–B4 · ช่องว่าง = คู่แข่งขันได้บาย · ชนะเลิศแต่ละสายเป็นตัวแทน · มี 3 ทีม = พบกันหมด เอาที่ 1–2 · มี 1–2 ทีม = เป็นตัวแทนโดยอัตโนมัติ</small>`,
   {wide:true,saveText:'จัดสาย',onSave:async fd=>{const slots={};[...POOLS.A,...POOLS.B].forEach(k=>{const v=fd.get(k);if(v)slots[k]=v});const vals=Object.values(slots);
     if(new Set(vals).size!==vals.length){toast('มีโรงเรียนซ้ำในสาย',true);return false}
-    const venue=fd.get('venue').trim();const b=buildPools(d.id,slots,venue);
+    const venue=fd.get('venue').trim();const xplay=!!fd.get('xplay');const b=buildPools(d.id,slots,venue,xplay);
     return run(async()=>{for(const m of ms)await api.del('matches',m.id);for(const [id,m] of Object.entries(b.M))await api.set('matches',id,m);
-      await api.set('events',d.id,{...e,format:'pools',slots,venue,teams:b.teams,poolMode:b.mode,repsNeed:b.need,autoReps:b.autoReps,reps:b.mode==='auto'?b.teams:b.autoReps,repsManual:false,result:{g:[],s:[],b:[]}})},'จัดสายแล้ว')}})};
+      await api.set('events',d.id,{...e,format:'pools',slots,venue,xplay:xplay&&b.mode==='ko',groups:null,teams:b.teams,poolMode:b.mode,repsNeed:b.need,autoReps:b.autoReps,reps:b.mode==='auto'?b.teams:b.autoReps,repsManual:false,result:{g:[],s:[],b:[]}})},'จัดสายแล้ว')}})};
 async function applyAuto(evId,teams){const e=S.events[evId];const ms=matchesOf(evId);const b=buildAuto(evId,teams,e.venue||'');
   for(const m of ms)await api.del('matches',m.id);for(const [id,m] of Object.entries(b.M))await api.set('matches',id,m);
   await api.set('events',evId,{...e,format:'pools',slots:{},teams:b.teams,poolMode:b.mode,repsNeed:b.need,autoReps:b.autoReps,reps:b.mode==='auto'?b.teams:[],repsManual:false,result:{g:[],s:[],b:[]}});return b}
