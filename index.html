@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
-<meta name="app-version" content="2026-12-10a">
+<meta name="app-version" content="2026-12-10b">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -839,7 +839,7 @@ function awardOf(e,sid){
   const out=matchesOf(e.id).some(m=>m.status==='done'&&m.winner&&m.a&&m.b&&m.stage!=='league'&&(m.winner===m.a?m.b:m.a)===sid);
   return out?'join':'pending';
 }
-const itAward=it=>{if(it.kind==='ref')return 'ref';const a=awardOf(S.events[it.ev],it.sid);return a==='pending'?(it.award||'join'):a};
+const itAward=it=>{if(it.kind==='ref'||it.kind==='staff')return it.kind;const a=awardOf(S.events[it.ev],it.sid);return a==='pending'?(it.award||'join'):a};
 function certRows(){
   const rows=[];const ppl=list('athletes');
   for(const e of eventsList()){
@@ -872,18 +872,22 @@ const CERT_BG='cert-bg.jpg';
 const thaiDigits=x=>String(x).replace(/\d/g,d=>'๐๑๒๓๔๕๖๗๘๙'[d]);
 const CERT=()=>S.certs?.list||null;
 const certNoTxt=it=>it.no?`เลขที่ ${thaiDigits(it.no)}/${thaiDigits(CERT()?.year||'2569')}`:'';
-const KIND={ath:'นักกีฬา',coach:'ผู้ฝึกสอน',assistant:'ผู้ช่วยผู้ฝึกสอน',ref:'กรรมการตัดสิน'};
+const KIND={ath:'นักกีฬา',coach:'ผู้ฝึกสอน',assistant:'ผู้ช่วยผู้ฝึกสอน',ref:'กรรมการตัดสิน',staff:'คณะกรรมการดำเนินงาน'};
+const STAFF_TITLE='คณะกรรมการดำเนินงานจัดการแข่งขันกีฬานักเรียน';
+const STAFF=()=>S.certs?.staff?.list||[];
 function certLine(it){
   const evt=it.ev?evTitle(S.events[it.ev]):'';
   if(it.kind==='ref')return `ได้ปฏิบัติหน้าที่กรรมการตัดสินกีฬา${it.sp||''}`;
+  if(it.kind==='staff')return `ได้ปฏิบัติหน้าที่${STAFF_TITLE}${it.duty?' '+it.duty:''}`;
   const aw=itAward(it);
   if(it.kind==='coach'||it.kind==='assistant'){const r=KIND[it.kind];return aw==='win'?`${r}กีฬา${evt} ทีมรางวัลชนะเลิศ`:`${r}กีฬา${evt}`}
   return aw==='win'?`ได้รับรางวัลชนะเลิศ การแข่งขันกีฬา${evt}`:`ได้เข้าร่วมการแข่งขันกีฬา${evt}`;
 }
-function certItemsFrom(rows,refs){
+function certItemsFrom(rows,refs,staff){
   const items=[];const order={coach:1,assistant:2};
   rows.forEach(x=>[...x.ps].sort((a,b)=>(order[a.role]||0)-(order[b.role]||0)).forEach(p=>items.push({key:'a:'+p.id,kind:p.role==='coach'?'coach':p.role==='assistant'?'assistant':'ath',name:(p.name||'').trim(),sid:x.sid,ev:x.e.id,award:x.award})));
   refs.forEach(x=>x.names.forEach(n=>items.push({key:'r:'+x.sp+':'+n,kind:'ref',name:n,sp:x.sp,award:'ref'})));
+  (staff||[]).forEach(x=>x.name&&items.push({key:'s:'+x.id,kind:'staff',name:x.name,duty:x.duty||'',award:'staff'}));
   const nos=new Map((CERT()?.items||[]).map(i=>[i.key,i.no]));items.forEach(i=>{if(nos.has(i.key))i.no=nos.get(i.key)});
   return items;
 }
@@ -891,13 +895,13 @@ const certPublic=()=>{const c=CERT();return !!(c&&c.items?.length&&(c.pub!==fals
 function certSearch(){
   const c=CERT();if(!c)return [];const q=(ui.cq||'').trim().toLowerCase().replace(/\s+/g,' ');const sc=ui.cqSchool||'';
   if(q.length<2&&!sc)return null;
-  return c.items.filter(i=>(!sc||i.sid===sc||(sc==='ref'&&i.kind==='ref'))&&(!q||(i.name||'').toLowerCase().replace(/\s+/g,' ').includes(q))).slice(0,80);
+  return c.items.filter(i=>(!sc||i.sid===sc||(sc==='ref'&&i.kind==='ref')||(sc==='staff'&&i.kind==='staff'))&&(!q||(i.name||'').toLowerCase().replace(/\s+/g,' ').includes(q))).slice(0,80);
 }
 function certResultsHtml(){
   const res=certSearch();
   if(res===null)return `<p class="muted" style="margin:8px 0 0">พิมพ์ชื่อ–นามสกุลอย่างน้อย 2 ตัวอักษร หรือเลือกโรงเรียน</p>`;
   if(!res.length)return `<p class="muted" style="margin:8px 0 0">ไม่พบรายชื่อ — ลองพิมพ์เฉพาะชื่อ ไม่ต้องใส่คำนำหน้า</p>`;
-  return res.map(i=>`<div class="crow"><div class="tt"><b>${esc(i.name)}</b><small>${i.kind==='ref'?'กรรมการตัดสิน':esc(KIND[i.kind])+' · โรงเรียน'+esc(sfull(i.sid))}<br>${esc(certLine(i))}</small></div>
+  return res.map(i=>`<div class="crow"><div class="tt"><b>${esc(i.name)}</b><small>${i.kind==='staff'?'คณะกรรมการดำเนินงาน'+(i.duty?' · '+esc(i.duty):''):i.kind==='ref'?'กรรมการตัดสิน':esc(KIND[i.kind])+' · โรงเรียน'+esc(sfull(i.sid))}<br>${esc(certLine(i))}</small></div>
     <span class="cno">${esc(certNoTxt(i))}</span>${itAward(i)==='win'?'<span class="badge b-done">🏆 ชนะเลิศ</span>':''}
     <button class="btn sm pri" data-act="certPrintOne" data-key="${esc(i.key)}">🖨️ พิมพ์</button><button class="btn sm" data-act="certImg" data-key="${esc(i.key)}">🖼️ บันทึกรูป</button></div>`).join('');
 }
@@ -905,7 +909,7 @@ function certLookupCard(){
   const c=CERT();
   return `<div class="card"><h3>🔎 ค้นหาและพิมพ์เกียรติบัตรของตนเอง</h3>
     <div class="csearch"><input class="f" id="cq" type="search" placeholder="พิมพ์ชื่อ หรือ นามสกุล" value="${esc(ui.cq||'')}" autocomplete="off">
-    <select class="f" data-ui="cqSchool">${opt('','ทุกโรงเรียน',!ui.cqSchool)}${schoolsList().map(x=>opt(x.id,x.name,ui.cqSchool===x.id)).join('')}${opt('ref','กรรมการตัดสิน',ui.cqSchool==='ref')}</select></div>
+    <select class="f" data-ui="cqSchool">${opt('','ทุกโรงเรียน',!ui.cqSchool)}${schoolsList().map(x=>opt(x.id,x.name,ui.cqSchool===x.id)).join('')}${opt('ref','กรรมการตัดสิน',ui.cqSchool==='ref')}${opt('staff','คณะกรรมการดำเนินงาน',ui.cqSchool==='staff')}</select></div>
     <div id="cres">${certResultsHtml()}</div>
     <p class="muted" style="font-size:12.5px;margin:10px 0 0">กด “พิมพ์” เพื่อพิมพ์หรือบันทึกเป็น PDF (กระดาษ A4 แนวนอน) · “บันทึกรูป” เพื่อเก็บไว้ในโทรศัพท์ · ทั้งหมด ${c.items.length} ใบ</p></div>`;
 }
@@ -916,7 +920,7 @@ function pCerts(){
   if(!adm&&!co){
     return head+`<p class="sub">นักกีฬา ผู้ฝึกสอน และกรรมการ ค้นหาชื่อแล้วพิมพ์เกียรติบัตรของตนเองได้</p>`+(lookup||`<div class="card">${emptyBox('🎖️','เกียรติบัตรจะเปิดให้ค้นหาและพิมพ์ได้หลังการแข่งขันเสร็จสิ้น')}</div>`);
   }
-  const live=certItemsFrom(certRows().filter(x=>x.award!=='pending'&&x.ps.length),refRows());const noNo=live.filter(i=>!i.no).length;
+  const live=certItemsFrom(certRows().filter(x=>x.award!=='pending'&&x.ps.length),refRows(),STAFF());const noNo=live.filter(i=>!i.no).length;
   const pend=certRows().filter(x=>x.award==='pending').length;
   const numCard=adm?`<div class="card"><h3>🔢 เลขที่เกียรติบัตร</h3>
     <div class="row" style="align-items:flex-start;gap:16px"><img class="cprev" src="cert-bg-sm.jpg" alt="แบบเกียรติบัตร">
@@ -927,7 +931,11 @@ function pCerts(){
       ${pend?`<p class="muted" style="margin:0 0 10px;font-size:13px">⏳ ยังมี ${pend} ทีมที่รอผลการแข่งขัน (จะยังไม่ได้รับเลขที่)</p>`:''}
       <div class="row" style="gap:8px"><button class="btn pri" data-act="issueCerts">🔢 ${c?'ออกเลขที่ / ปรับปรุงเลขที่':'ออกเลขที่เกียรติบัตร'}</button>
       ${c?`<button class="btn" data-act="certPub">${c.pub===false?'🌐 เปิดให้ผู้ชมค้นหา':'🔒 ปิดการค้นหาของผู้ชม'}</button><button class="btn" data-act="certList">📋 ทะเบียนเลขที่ (${c.items.length})</button>`:''}</div></div></div></div>`:'';
-  return head+`<p class="sub">ออกเลขที่และพิมพ์เกียรติบัตรด้วยแบบของสหวิทยาเขต · นักกีฬาค้นหาชื่อแล้วพิมพ์ของตนเองได้</p>`+lookup+numCard+pCertsMgmt();
+  const st=STAFF();
+  const staffCard=adm?`<div class="card mt"><h3>👥 ${STAFF_TITLE} <span class="cnt">${st.length}</span><span class="sp"></span><button class="btn sm" data-act="editStaff">✏️ ${st.length?'แก้ไขรายชื่อ':'เพิ่มรายชื่อ'}</button>${st.length?`<button class="btn sm pri" data-act="printStaff">🖨️ พิมพ์ทั้งหมด</button>`:''}</h3>
+    ${st.length?`<div style="max-height:260px;overflow:auto">${st.map((x,i)=>`<div class="evrow" style="padding:6px 4px"><div class="tt"><b>${i+1}. ${esc(x.name)}</b>${x.duty?`<small>${esc(x.duty)}</small>`:''}</div></div>`).join('')}</div>`:'<p class="muted" style="margin:0">ยังไม่มีรายชื่อ — กด “เพิ่มรายชื่อ” แล้ววางรายชื่อครั้งเดียวได้หลายคน</p>'}
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">ข้อความบนเกียรติบัตร: “ได้ปฏิบัติหน้าที่${STAFF_TITLE}” · ได้รับเลขที่ต่อจากกรรมการตัดสินเมื่อกดออกเลขที่</p></div>`:'';
+  return head+`<p class="sub">ออกเลขที่และพิมพ์เกียรติบัตรด้วยแบบของสหวิทยาเขต · นักกีฬาค้นหาชื่อแล้วพิมพ์ของตนเองได้</p>`+lookup+numCard+staffCard+pCertsMgmt();
 }
 function pCertsMgmt(){
   const all=certRows().filter(x=>!isCoord()||x.sid===mySchool());const r=certFiltered();
@@ -1014,18 +1022,16 @@ async function openCertPrint(items,title){
   if(!w){toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาตป๊อปอัปแล้วลองอีกครั้ง',true);return}
   try{w.document.write('<p style="font-family:sans-serif;padding:20px">กำลังเตรียมเกียรติบัตร…</p>')}catch(e){}
   const bg=await certBgHref();
-  const script=`(function(){
-    function zoom(){var z=Math.min(1,(window.innerWidth-16)/1123);document.documentElement.style.setProperty('--z',z)}
-    zoom();addEventListener('resize',zoom);
-    function fit(){document.querySelectorAll('.nm span,.ln span').forEach(function(sp){var box=sp.parentNode;var fs=parseFloat(getComputedStyle(box).fontSize);sp.style.fontSize='';var n=0;while(sp.offsetWidth>box.clientWidth&&n<60){fs*=0.96;sp.style.fontSize=fs+'px';n++}})}
-    var imgs=[].slice.call(document.images).map(function(i){return i.complete?Promise.resolve():new Promise(function(r){i.onload=i.onerror=r})});
-    var fr=(document.fonts&&document.fonts.ready)||Promise.resolve();
-    Promise.all([fr].concat(imgs)).then(function(){fit();setTimeout(function(){window.print()},400)});
-    document.getElementById('pbtn').onclick=function(){fit();window.print()};
-  })();`;
   w.document.open();
-  w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&display=swap" rel="stylesheet"><style>${CERT_PRINT_CSS}</style></head><body><div class="bar"><span>${esc(title)} · ${items.length} ใบ · A4 แนวนอน</span><button id="pbtn">🖨️ พิมพ์ / บันทึกเป็น PDF</button></div>${items.map(i=>certPageHtml(i,bg)).join('')}<script>${script}<\/script></body></html>`);
+  w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&display=swap" rel="stylesheet"><style>${CERT_PRINT_CSS}</style></head><body><div class="bar"><span>${esc(title)} · ${items.length} ใบ · A4 แนวนอน</span><button id="pbtn">🖨️ พิมพ์ / บันทึกเป็น PDF</button></div>${items.map(i=>certPageHtml(i,bg)).join('')}</body></html>`);
   w.document.close();
+  const d=w.document;
+  const zoom=()=>d.documentElement.style.setProperty('--z',Math.min(1,(w.innerWidth-16)/1123));zoom();w.addEventListener('resize',zoom);
+  const fit=()=>d.querySelectorAll('.nm span,.ln span').forEach(sp=>{const box=sp.parentNode;let fs=parseFloat(w.getComputedStyle(box).fontSize);sp.style.fontSize='';let n=0;while(sp.offsetWidth>box.clientWidth&&n<60){fs*=0.96;sp.style.fontSize=fs+'px';n++}});
+  fit();const pb=d.getElementById('pbtn');if(pb)pb.onclick=()=>{fit();w.print()};
+  const imgs=[...d.images].map(i=>i.complete?Promise.resolve():new Promise(r=>{i.onload=i.onerror=r}));
+  let done=false;const go=()=>{if(done)return;done=true;fit();setTimeout(()=>{fit();try{w.focus();w.print()}catch(e){}},400)};
+  Promise.all([(d.fonts&&d.fonts.ready)||Promise.resolve(),...imgs]).then(go);setTimeout(go,4000);
 }
 let certBgImg=null;
 function loadCertBg(){if(certBgImg)return certBgImg;certBgImg=new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>{certBgImg=null;rej(new Error('โหลดภาพพื้นหลังไม่ได้'))};i.src=CERT_BG});return certBgImg}
@@ -1112,13 +1118,20 @@ const uErr=e=>USER_ERR[e?.message]||e?.message||'ไม่สำเร็จ';
 /* ================= การกระทำ ================= */
 const A={};
 const certByKey=k=>(CERT()?.items||[]).find(i=>i.key===k);
+A.editStaff=()=>{const st=STAFF();
+  openModal('รายชื่อ'+STAFF_TITLE,`<label class="fl"><span>1 บรรทัดต่อ 1 คน · ถ้ามีฝ่าย/ตำแหน่ง ให้คั่นด้วย | เช่น <code>นายสมชาย ใจดี | ฝ่ายสนาม</code></span><textarea class="f" name="list" rows="14" style="font-family:inherit">${esc(st.map(x=>x.name+(x.duty?' | '+x.duty:'')).join('\n'))}</textarea></label>
+  <small class="muted">ฝ่าย/ตำแหน่งจะพิมพ์ต่อท้ายข้อความบนเกียรติบัตร (เว้นว่างได้) · เมื่อแก้รายชื่อหลังออกเลขที่แล้ว ให้กดออกเลขที่อีกครั้ง คนเดิมจะได้เลขเดิม</small>`,
+  {wide:true,onSave:fd=>{const old=new Map(st.map(x=>[x.name,x.id]));const seen=new Set();
+    const list=String(fd.get('list')||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const [n,...d]=l.split('|');const name=n.trim().replace(/\s+/g,' ');return {name,duty:d.join('|').trim()}}).filter(x=>x.name&&!seen.has(x.name)&&seen.add(x.name)).map(x=>({id:old.get(x.name)||newId(),...x}));
+    return run(()=>api.set('certs','staff',{list}),`บันทึกรายชื่อ ${list.length} คนแล้ว`)}})};
+A.printStaff=()=>{const items=certItemsFrom([],[],STAFF());if(!items.length)return;openCertPrint(items,'เกียรติบัตร '+STAFF_TITLE)};
 A.certPrintOne=d=>{const it=certByKey(d.key);if(it)openCertPrint([it],'เกียรติบัตร '+it.name)};
 A.certImg=async d=>{const it=certByKey(d.key);if(!it)return;toast('กำลังสร้างรูปเกียรติบัตร…');
   try{const b=await certToBlob(it);dlSave({filename:`เกียรติบัตร ${it.name}${it.no?' เลขที่ '+it.no:''}.jpg`.replace(/[\\/:*?"<>|]/g,' '),data:b})}catch(e){toast(e.message||'สร้างรูปไม่สำเร็จ',true)}};
 A.certPub=()=>{const c=CERT();if(!c)return;run(()=>api.set('certs','list',{...c,pub:c.pub===false}),c.pub===false?'เปิดให้ผู้ชมค้นหาแล้ว':'ปิดการค้นหาของผู้ชมแล้ว')};
 A.certList=()=>{const c=CERT();if(!c)return;const its=[...c.items].sort((a,b)=>a.no-b.no);
-  openModal('ทะเบียนเลขที่เกียรติบัตร',`<div style="max-height:60vh;overflow:auto"><table class="t"><thead><tr><th>เลขที่</th><th>ชื่อ</th><th>ประเภท</th><th>รายการ / โรงเรียน</th></tr></thead><tbody>${its.map(i=>`<tr><td style="white-space:nowrap">${esc(thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'))}</td><td>${esc(i.name)}</td><td>${esc(KIND[i.kind])}${itAward(i)==='win'?' 🏆':''}</td><td>${i.kind==='ref'?esc(i.sp||''):esc(evTitle(S.events[i.ev]))+'<br><small class="muted">'+esc(sfull(i.sid))+'</small>'}</td></tr>`).join('')}</tbody></table></div>`,
-  {saveText:'ดาวน์โหลด CSV',onSave:()=>{const rows=[['เลขที่','ชื่อ','ประเภท','รางวัล','รายการ','โรงเรียน']].concat(its.map(i=>[thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'),i.name,KIND[i.kind],i.kind==='ref'?'กรรมการ':itAward(i)==='win'?'ชนะเลิศ':'เข้าร่วม',i.kind==='ref'?(i.sp||''):evTitle(S.events[i.ev]),i.sid?sfull(i.sid):'']));
+  openModal('ทะเบียนเลขที่เกียรติบัตร',`<div style="max-height:60vh;overflow:auto"><table class="t"><thead><tr><th>เลขที่</th><th>ชื่อ</th><th>ประเภท</th><th>รายการ / โรงเรียน</th></tr></thead><tbody>${its.map(i=>`<tr><td style="white-space:nowrap">${esc(thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'))}</td><td>${esc(i.name)}</td><td>${esc(KIND[i.kind])}${itAward(i)==='win'?' 🏆':''}</td><td>${i.kind==='staff'?esc(i.duty||'คณะกรรมการดำเนินงาน'):i.kind==='ref'?esc(i.sp||''):esc(evTitle(S.events[i.ev]))+'<br><small class="muted">'+esc(sfull(i.sid))+'</small>'}</td></tr>`).join('')}</tbody></table></div>`,
+  {saveText:'ดาวน์โหลด CSV',onSave:()=>{const rows=[['เลขที่','ชื่อ','ประเภท','รางวัล','รายการ','โรงเรียน']].concat(its.map(i=>[thaiDigits(i.no)+'/'+thaiDigits(c.year||'2569'),i.name,KIND[i.kind],i.kind==='staff'?'คณะกรรมการดำเนินงาน':i.kind==='ref'?'กรรมการ':itAward(i)==='win'?'ชนะเลิศ':'เข้าร่วม',i.kind==='staff'?(i.duty||''):i.kind==='ref'?(i.sp||''):evTitle(S.events[i.ev]),i.sid?sfull(i.sid):'']));
     dlSave({filename:'ทะเบียนเลขที่เกียรติบัตร.csv',data:new Blob(['\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})});return false}})};
 A.issueCerts=()=>{const c=CERT();const pend=certRows().filter(x=>x.award==='pending').length;
   openModal('ออกเลขที่เกียรติบัตร',`${pend?`<div class="banner">⚠️ ยังมี ${pend} ทีมที่รอผลการแข่งขัน ทีมเหล่านี้จะยังไม่ได้รับเลขที่ (กดปุ่มนี้อีกครั้งหลังบันทึกผลครบ เลขที่เดิมจะไม่เปลี่ยน)</div>`:''}
@@ -1128,10 +1141,10 @@ A.issueCerts=()=>{const c=CERT();const pend=certRows().filter(x=>x.award==='pend
   <small class="muted">เรียงตามรายการแข่งขัน → โรงเรียน → นักกีฬา ผู้ฝึกสอน ผู้ช่วยผู้ฝึกสอน → กรรมการตัดสิน · ตัวอย่าง: ${esc(certNoTxt({no:c?.start||1}))}</small>`,
   {saveText:'ออกเลขที่',onSave:async fd=>{
     const start=Math.max(1,parseInt(fd.get('start'))||1),year=String(fd.get('year')||'2569').trim(),reset=!c||!!fd.get('reset');
-    const live=certItemsFrom(certRows().filter(x=>x.award!=='pending'&&x.ps.length),refRows()).filter(i=>i.name);
+    const live=certItemsFrom(certRows().filter(x=>x.award!=='pending'&&x.ps.length),refRows(),STAFF()).filter(i=>i.name);
     if(!live.length){toast('ยังไม่มีรายชื่อที่จะออกเกียรติบัตร',true);return false}
     let next=start;if(reset)live.forEach(i=>i.no=next++);else{next=Math.max(start-1,...live.filter(i=>i.no).map(i=>i.no))+1;live.forEach(i=>{if(!i.no)i.no=next++})}
-    const items=live.map(i=>{const o={key:i.key,no:i.no,kind:i.kind,name:i.name,award:i.award};if(i.sid)o.sid=i.sid;if(i.ev)o.ev=i.ev;if(i.sp)o.sp=i.sp;return o});
+    const items=live.map(i=>{const o={key:i.key,no:i.no,kind:i.kind,name:i.name,award:i.award};if(i.sid)o.sid=i.sid;if(i.ev)o.ev=i.ev;if(i.sp)o.sp=i.sp;if(i.duty)o.duty=i.duty;return o});
     return run(()=>api.set('certs','list',{year,start,pub:!!fd.get('pub'),issuedAt:Date.now(),items}),`ออกเลขที่แล้ว ${items.length} ใบ`)}})};
 A.refresh=async(d,el)=>{const b=$('#fab');if(b.classList.contains('busy'))return;b.classList.add('busy');
   try{
