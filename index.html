@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4338ca">
-<meta name="app-version" content="2026-12-10b">
+<meta name="app-version" content="2026-12-11a">
 <meta name="apple-mobile-web-app-title" content="SPK Games">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -596,7 +596,18 @@ function podium(e){const r=e.result||{};if(!r.g?.length)return '';
   const line=(cls,lab,ids)=>(ids||[]).map(id=>`<div class="pod"><span class="med ${cls}">${lab}</span>${schip(id,true)}</div>`).join('');
   return `<div class="podium">${line('mg','1',r.g)}${line('ms','2',r.s)}${line('mb','3',r.b)}</div>`}
 
-function repsChips(e,full){const r=e.reps||[];if(!r.length)return '';return `<div class="row" style="gap:6px">${r.map(id=>`<span class="repchip">${schip(id,full)}</span>`).join('')}</div>`}
+function teamPool(e,id){if(e.poolMode==='grp'){if((e.groups?.A||[]).includes(id))return 'A';if((e.groups?.B||[]).includes(id))return 'B';return ''}
+  const k=Object.keys(e.slots||{}).find(k=>e.slots[k]===id);return k?k[0]:''}
+function repsOrdered(e){
+  const reps=[...(e.reps||[])];if(!reps.length)return [];const ms=matchesOf(e.id);
+  const fin=st=>{const m=ms.find(x=>x.stage===st);return m&&m.status==='done'&&m.winner?m:null};
+  if(e.poolMode==='ko'&&e.xplay){const f=fin('xfinal');if(f){const lo=f.winner===f.a?f.b:f.a;const o=[{id:f.winner,tag:'ที่ 1'},{id:lo,tag:'ที่ 2'}].filter(x=>reps.includes(x.id));reps.forEach(id=>{if(!o.some(x=>x.id===id))o.push({id,tag:''})});return o}}
+  if(e.poolMode==='knock'){const f=fin('final');if(f){const lo=f.winner===f.a?f.b:f.a;return reps.map(id=>({id,tag:id===f.winner?'ชนะเลิศ':id===lo?'รองชนะเลิศ':''})).sort((a,b)=>(a.tag==='ชนะเลิศ'?0:1)-(b.tag==='ชนะเลิศ'?0:1))}}
+  if(e.poolMode==='ko'||e.poolMode==='grp'){const rk={A:0,B:1};return reps.map((id,i)=>({id,i,p:teamPool(e,id)})).sort((a,b)=>((rk[a.p]??2)-(rk[b.p]??2))||a.i-b.i).map(x=>({id:x.id,tag:x.p?'สาย '+x.p:''}))}
+  if(e.poolMode==='rr'&&!e.repsManual)return reps.map((id,i)=>({id,tag:'ที่ '+(i+1)}));
+  return reps.map(id=>({id,tag:''}));
+}
+function repsChips(e,full){const r=repsOrdered(e);if(!r.length)return '';return `<div class="row" style="gap:6px">${r.map(x=>`<span class="repchip">${x.tag?`<small style="font-weight:700;color:var(--pri-ink);margin-right:6px">${esc(x.tag)}</small>`:''}${schip(x.id,full)}</span>`).join('')}</div>`}
 function repsTable(){
   const ev=eventsList().filter(e=>e.format==='pools');const t={};schoolsList().forEach(s=>t[s.id]={id:s.id,n:0});
   ev.forEach(e=>(e.reps||[]).forEach(id=>{if(t[id])t[id].n++}));
@@ -724,7 +735,7 @@ function pResults(){
     const by={};done.forEach(e=>(by[e.sport]??=[]).push(e));
     body=Object.keys(by).length?Object.entries(by).map(([s,arr])=>`<div class="dayh">${icon(s)} ${esc(s)}</div><div class="grid g3">${arr.map(e=>`<div class="card clickable" data-act="go" data-to="event-${e.id}"><div style="font-weight:600;margin-bottom:8px">${esc([e.item,e.gender,e.age].filter(Boolean).join(' '))}</div>${podium(e)}</div>`).join('')}</div>`).join(''):`<div class="card">${emptyBox('🏁','ยังไม่มีรายการที่สรุปผล')}</div>`;
   }
-  return `<h2 class="pt">ผลการแข่งขัน</h2><p class="sub">อัปเดตทันทีเมื่อบันทึกผล</p>${tabs}${body}`;
+  return `<div class="row" style="align-items:flex-start"><div style="flex:1"><h2 class="pt">ผลการแข่งขัน</h2><p class="sub">อัปเดตทันทีเมื่อบันทึกผล</p></div><button class="btn" data-act="exportXlsx">📊 ส่งออก Excel</button></div>${tabs}${body}`;
 }
 
 /* ---------- รายการแข่งขัน ---------- */
@@ -1125,6 +1136,26 @@ A.editStaff=()=>{const st=STAFF();
     const list=String(fd.get('list')||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const [n,...d]=l.split('|');const name=n.trim().replace(/\s+/g,' ');return {name,duty:d.join('|').trim()}}).filter(x=>x.name&&!seen.has(x.name)&&seen.add(x.name)).map(x=>({id:old.get(x.name)||newId(),...x}));
     return run(()=>api.set('certs','staff',{list}),`บันทึกรายชื่อ ${list.length} คนแล้ว`)}})};
 A.printStaff=()=>{const items=certItemsFrom([],[],STAFF());if(!items.length)return;openCertPrint(items,'เกียรติบัตร '+STAFF_TITLE)};
+let xlsxLib=null;
+function loadXlsx(){if(window.XLSX)return Promise.resolve(window.XLSX);if(xlsxLib)return xlsxLib;
+  xlsxLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';sc.onload=()=>res(window.XLSX);sc.onerror=()=>{xlsxLib=null;rej(new Error('โหลดตัวสร้างไฟล์ Excel ไม่ได้ ตรวจสอบอินเทอร์เน็ต'))};document.head.appendChild(sc)});return xlsxLib}
+const MODE_TXT={auto:'ตัวแทนอัตโนมัติ',rr:'พบกันหมด',ko:'แบ่งสาย A/B',knock:'แพ้คัดออก',grp:'2 สาย พบกันหมด + รอบไขว้',none:'ไม่มีทีม'};
+A.exportXlsx=async()=>{toast('กำลังสร้างไฟล์ Excel…');
+  try{const X=await loadXlsx();const wb=X.utils.book_new();const pe=eventsList().filter(e=>e.format==='pools');
+    const evName=e=>[e.item,e.gender,e.age].filter(Boolean).join(' ');
+    const r1=[['ลำดับ','ชนิดกีฬา','รายการ','รูปแบบ','สถานะ','ตัวแทนที่ 1','ที่มา','ตัวแทนที่ 2','ที่มา','จำนวนทีม']];
+    pe.forEach((e,i)=>{const o=repsOrdered(e);const fmt=MODE_TXT[e.poolMode]||'';r1.push([i+1,e.sport,evName(e),e.poolMode==='ko'&&e.xplay?fmt+' · ชิงที่ 1/3':fmt,EVST[evStatus(e)]?.[0]||'',o[0]?sfull(o[0].id):'',o[0]?.tag||'',o[1]?sfull(o[1].id):'',o[1]?.tag||'',(e.teams||[]).length])});
+    const ws1=X.utils.aoa_to_sheet(r1);ws1['!cols']=[{wch:6},{wch:16},{wch:26},{wch:26},{wch:14},{wch:30},{wch:10},{wch:30},{wch:10},{wch:9}];X.utils.book_append_sheet(wb,ws1,'ตัวแทนรายรายการ');
+    const r2=[['ลำดับ','โรงเรียน','จำนวนรายการที่เป็นตัวแทน','รายการ']];
+    const by={};pe.forEach(e=>repsOrdered(e).forEach(x=>(by[x.id]??=[]).push(e.sport+' '+evName(e))));
+    schoolsList().map(sc=>({sc,l:by[sc.id]||[]})).sort((a,b)=>b.l.length-a.l.length).forEach((x,i)=>r2.push([i+1,x.sc.name,x.l.length,x.l.join(', ')]));
+    const ws2=X.utils.aoa_to_sheet(r2);ws2['!cols']=[{wch:6},{wch:32},{wch:12},{wch:120}];X.utils.book_append_sheet(wb,ws2,'สรุปตามโรงเรียน');
+    const r3=[['ชนิดกีฬา','รายการ','รอบ','วันที่','เวลา','สนาม','ทีม ก','คะแนน ก','คะแนน ข','ทีม ข','ผู้ชนะ','สถานะ']];
+    pe.forEach(e=>matchesOf(e.id).filter(m=>m.status!=='bye').sort((a,b)=>(a.rIdx||0)-(b.rIdx||0)||(a.pos||0)-(b.pos||0)).forEach(m=>r3.push([e.sport,evName(e),m.round||'',m.date||'',m.time||'',m.venue||'',m.a?sfull(m.a):'',m.sa??'',m.sb??'',m.b?sfull(m.b):'',m.winner?sfull(m.winner):'',(STATUS[m.status]||STATUS.scheduled)[0]])));
+    const ws3=X.utils.aoa_to_sheet(r3);ws3['!cols']=[{wch:16},{wch:24},{wch:34},{wch:11},{wch:7},{wch:20},{wch:30},{wch:8},{wch:8},{wch:30},{wch:30},{wch:12}];X.utils.book_append_sheet(wb,ws3,'ผลการแข่งขันทุกนัด');
+    const out=X.write(wb,{bookType:'xlsx',type:'array'});
+    dlSave({filename:'ผลการแข่งขันกีฬาสหวิทยาเขต '+new Date().toLocaleDateString('th-TH').replace(/\//g,'-')+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});
+  }catch(e){toast(e.message||'ส่งออกไม่สำเร็จ',true)}};
 A.certPrintOne=d=>{const it=certByKey(d.key);if(it)openCertPrint([it],'เกียรติบัตร '+it.name)};
 A.certImg=async d=>{const it=certByKey(d.key);if(!it)return;toast('กำลังสร้างรูปเกียรติบัตร…');
   try{const b=await certToBlob(it);dlSave({filename:`เกียรติบัตร ${it.name}${it.no?' เลขที่ '+it.no:''}.jpg`.replace(/[\\/:*?"<>|]/g,' '),data:b})}catch(e){toast(e.message||'สร้างรูปไม่สำเร็จ',true)}};
